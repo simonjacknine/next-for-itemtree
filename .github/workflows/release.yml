@@ -1,0 +1,177 @@
+name: NextItemTree release
+on:
+  pull_request:
+  push:
+    branches: ['**']
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: itemtree-${{ github.event_name == 'release' && 'publish' || github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: >-
+      github.event_name != 'release' ||
+      (github.repository == 'simonjacknine/next-for-itemtree' && github.repository_id == '1508708125' &&
+       github.ref_protected && !github.event.release.draft && !github.event.release.prerelease)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      tag: ${{ steps.config.outputs.tag }}
+      digests: ${{ steps.verify.outputs.archive-digests }}
+      relation: ${{ steps.verify.outputs.curseforge-relation }}
+      notes_hash: ${{ steps.stage.outputs.notes_hash }}
+      artifact: ${{ steps.save.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24'
+      - run: python -m pip install lupa==2.8 pytest
+      - run: python -m pytest -q tests
+      - id: config
+        run: python -m tools.release prepare
+      - name: Check release tag or label this disposable preview checkout
+        env:
+          TAG: ${{ steps.config.outputs.tag }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          if [[ "$GITHUB_EVENT_NAME" == release ]]; then
+            test "$GITHUB_REF" = "refs/tags/$TAG"
+            test "$(git rev-parse "refs/tags/$TAG^{commit}")" = "$GITHUB_SHA"
+          else
+            git tag --points-at HEAD | xargs -r git tag -d --
+            git tag -f "$TAG" HEAD
+          fi
+      - id: notes
+        uses: simonjacknine/addongazette@c6fca7b2d9282a7b19005301d7ef22e6469070e7
+        with:
+          mode: release-notes
+          changelog: docs/release-enUS.md
+          tag: ${{ steps.config.outputs.tag }}
+      - env:
+          NOTES: ${{ steps.notes.outputs.release-notes-path }}
+        run: |
+          test -s "$NOTES"
+          cp "$NOTES" RELEASE.md
+      - uses: simonjacknine/addongazette@c6fca7b2d9282a7b19005301d7ef22e6469070e7
+        with:
+          mode: generate
+          source: changelog
+          changelog: CHANGELOG.md
+          tag: ${{ steps.config.outputs.tag }}
+          packager: bigwigs
+          addon-name: NextItemTree
+          optional-dependency: 'true'
+          content-locale: deDE
+          translations: ${{ steps.config.outputs.translations }}
+          locale-aliases: |
+            enGB=enUS
+            ptPT=ptBR
+      # Packager skips a tagged HEAD on branch pushes in Actions. Use its
+      # identical pinned CLI outside Actions mode for this preview only.
+      - if: github.event_name == 'push'
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          repository: BigWigsMods/packager
+          ref: 01e8631a69c69d7654c788d152630d5fed9e3812
+          path: .packager
+          persist-credentials: false
+      - if: github.event_name == 'push'
+        run: env -u GITHUB_ACTIONS bash .packager/release.sh -d
+      - if: github.event_name != 'push'
+        uses: BigWigsMods/packager@01e8631a69c69d7654c788d152630d5fed9e3812 # 2.7.0
+        with:
+          args: -d
+      - id: verify
+        uses: simonjacknine/addongazette@c6fca7b2d9282a7b19005301d7ef22e6469070e7
+        with:
+          mode: verify-zip
+          packager: bigwigs
+          addon-name: NextItemTree
+          optional-dependency: 'true'
+          archive: '.release/*.zip'
+          tag: ${{ steps.config.outputs.tag }}
+      - id: stage
+        env:
+          TAG: ${{ steps.config.outputs.tag }}
+          DIGESTS: ${{ steps.verify.outputs.archive-digests }}
+          RELATION: ${{ steps.verify.outputs.curseforge-relation }}
+        run: python -m tools.release stage
+      - name: Recheck handoff without credentials
+        env:
+          TAG: ${{ steps.config.outputs.tag }}
+          DIGESTS: ${{ steps.verify.outputs.archive-digests }}
+          RELATION: ${{ steps.verify.outputs.curseforge-relation }}
+          NOTES_HASH: ${{ steps.stage.outputs.notes_hash }}
+        run: |
+          (cd dist && sha256sum --check SHA256SUMS.txt)
+          python -m tools.publish --dry-run
+      - id: save
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: NextItemTree-${{ github.sha }}-${{ github.run_attempt }}
+          path: dist/
+          if-no-files-found: error
+          compression-level: 0
+      - name: Block unapproved release before accessing the publishing environment
+        if: github.event_name == 'release'
+        env:
+          TAG: ${{ steps.config.outputs.tag }}
+          DIGESTS: ${{ steps.verify.outputs.archive-digests }}
+          RELATION: ${{ steps.verify.outputs.curseforge-relation }}
+          NOTES_HASH: ${{ steps.stage.outputs.notes_hash }}
+          CURSEFORGE_ENABLED: ${{ vars.CURSEFORGE_ENABLED }}
+          CURSEFORGE_PROJECT_ID: ${{ vars.CURSEFORGE_PROJECT_ID }}
+          CONNECT_CURSEFORGE_PROJECT_ID: ${{ vars.CONNECT_CURSEFORGE_PROJECT_ID }}
+          CONNECT_CURSEFORGE_SLUG: ${{ vars.CONNECT_CURSEFORGE_SLUG }}
+        run: python -m tools.publish --authorize
+
+  publish:
+    needs: build
+    if: >-
+      github.event_name == 'release' && github.event.action == 'published' &&
+      github.repository == 'simonjacknine/next-for-itemtree' && github.repository_id == '1508708125' &&
+      github.ref_protected && !github.event.release.draft && !github.event.release.prerelease &&
+      github.event.release.tag_name == needs.build.outputs.tag && vars.CURSEFORGE_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: curseforge
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: tools
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          artifact-ids: ${{ needs.build.outputs.artifact }}
+          merge-multiple: true
+          path: dist
+      - name: Reserve and upload the verified bytes once
+        env:
+          TAG: ${{ needs.build.outputs.tag }}
+          DIGESTS: ${{ needs.build.outputs.digests }}
+          RELATION: ${{ needs.build.outputs.relation }}
+          NOTES_HASH: ${{ needs.build.outputs.notes_hash }}
+          CURSEFORGE_ENABLED: ${{ vars.CURSEFORGE_ENABLED }}
+          CURSEFORGE_PROJECT_ID: ${{ vars.CURSEFORGE_PROJECT_ID }}
+          CONNECT_CURSEFORGE_PROJECT_ID: ${{ vars.CONNECT_CURSEFORGE_PROJECT_ID }}
+          CONNECT_CURSEFORGE_SLUG: ${{ vars.CONNECT_CURSEFORGE_SLUG }}
+          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+        run: python -m tools.publish --publish

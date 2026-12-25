@@ -1,0 +1,35 @@
+{
+  "id": "itemtree",
+  "displayName": "NEXT! for ItemTree",
+  "repository": "simonjacknine/next-for-itemtree",
+  "repositoryId": 1508708125,
+  "curseforgeProjectId": null,
+  "uploadStatus": "blocked",
+  "version": "1.0.0",
+  "channel": "alpha",
+  "versionScheme": "SemVer",
+  "tagPrefix": "v",
+  "artifactPrefix": "NextItemTree",
+  "directory": "NextItemTree",
+  "toc": "NextItemTree.toc",
+  "runtime": ["Adapter.lua", "Plugin.lua"],
+  "generated": ["GazetteProvider.lua"],
+  "licenses": ["LICENSE"],
+  "assets": [],
+  "requiredProductIds": ["core", "connect"],
+  "requiredDependencies": {
+    "core": {"directory": "QuestTargets", "curseforgeProjectId": 1709717, "slug": "next"},
+    "connect": {"directory": "NextConnect", "curseforgeProjectId": null, "slug": null}
+  },
+  "host": "ItemTree",
+  "apiExports": {},
+  "apiRequires": {"connect": {"major": 1, "minMinor": 0}},
+  "requiredCapabilities": ["targetSource"],
+  "optionalDependencies": ["addon-gazette"],
+  "flavors": {
+    "Forever": {"build": "1.60.1.71619", "interface": 16001, "gameVersionTypeID": 88568}
+  },
+  "changelog": "CHANGELOG.md",
+  "locales": ["deDE", "enUS", "esES", "esMX", "frFR", "itIT", "jaJP", "koKR", "ptBR", "ruRU", "trTR", "zhCN", "zhTW"],
+  "tests": ["runtime", "compatibility", "localization", "release"]
+}

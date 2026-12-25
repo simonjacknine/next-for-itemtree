@@ -1,0 +1,9 @@
+/.release/
+/dist/
+/GazetteProvider.lua
+/RELEASE.md
+.env
+.venv/
+.pytest_cache/
+__pycache__/
+*.py[cod]

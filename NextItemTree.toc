@@ -1,0 +1,16 @@
+## Interface: 16001
+## Title: NEXT! for ItemTree
+## Category: Quests
+## Notes: Find creatures that drop the item you need.
+## Notes-deDE: Übernimm Gegner aus den Quellen in ItemTree und wähle sie im passenden Gebiet als Ziel aus.
+## Author: jackNine
+## Version: @project-version@
+## X-AddonGazette: 1
+## Dependencies: QuestTargets, NextConnect
+## OptionalDeps: ItemTree
+
+#@non-debug@
+# GazetteProvider.lua
+#@end-non-debug@
+Adapter.lua
+Plugin.lua
